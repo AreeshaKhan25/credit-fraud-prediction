@@ -20,7 +20,6 @@ Run : python app.py
 from flask import Flask, render_template, request
 import pickle
 import pandas as pd
-import numpy as np
 import os
 import sys
 
@@ -49,19 +48,6 @@ with open(model_path("threshold.pkl"),        "rb") as f: threshold       = pick
 print("✅ All models loaded")
 print("Features expected :", feature_columns)
 print("Threshold         :", threshold)
-
-# the five PCA features the model weighs most, and which direction looks like fraud
-_v = [(c, w) for c, w in zip(feature_columns, model.coef_[0]) if c.startswith("V")]
-STRONG = [{"name": c.lower(), "label": c,
-           "hint": "Lower looks more like fraud" if w < 0 else "Higher looks more like fraud"}
-          for c, w in sorted(_v, key=lambda p: -abs(p[1]))[:5]]
-OTHERS = [c.lower() for c, _ in _v if c.lower() not in {s["name"] for s in STRONG}]
-
-
-@app.context_processor
-def inject_features():
-    return {"strong": STRONG, "others": OTHERS}
-
 
 # ---------------- Validation ----------------
 def validate_input(data):
@@ -155,36 +141,6 @@ def predict():
         # risk level
         risk_level, risk_icon = get_risk_level(fraud_prob)
 
-        # why: logistic regression log-odds = intercept + sum(coef * input)
-        contribs = model.coef_[0] * input_df.values[0]
-        raw = [time] + v_features + [amount]
-        baseline = float(model.intercept_[0])
-        total = baseline + float(contribs.sum())
-        order = sorted((i for i in range(len(contribs)) if abs(contribs[i]) >= 0.005),
-                       key=lambda i: -abs(contribs[i]))[:6]
-        rest = float(sum(contribs[i] for i in range(len(contribs)) if i not in order))
-        rest_count = sum(1 for i in range(len(contribs)) if i not in order and abs(contribs[i]) >= 0.005)
-
-        # waterfall on one fixed log-odds axis so bars compare across results
-        lo, hi = -10.0, 10.0
-        pos = lambda v: round((min(max(v, lo), hi) - lo) / (hi - lo) * 100, 2)
-        steps, run = [], baseline
-        rows = [(feature_columns[i], raw[i], float(contribs[i])) for i in order]
-        if abs(rest) >= 0.005:
-            rows.append((f"{rest_count} other features", None, rest))
-        for name, value, effect in rows:
-            start, run = run, run + effect
-            steps.append({
-                "name"  : name,
-                "value" : value,
-                "effect": round(effect, 2),
-                "left"  : pos(min(start, run)),
-                "width" : max(round(pos(max(start, run)) - pos(min(start, run)), 2), 0.4),
-            })
-        if abs(rest) < 0.005:
-            run += rest  # too small to draw, still part of the sum
-        assert abs(run - total) < 1e-6  # the rows must add up to the model's own score
-
         score = float(fraud_prob) * 100
         entered = [(f"V{i+1}", v) for i, v in enumerate(v_features) if v != 0]
 
@@ -200,14 +156,6 @@ def predict():
             "time"        : time,
             "time_text"   : f"{int(time // 3600)} h {int(time % 3600 // 60)} min",
             "entered"     : entered,
-            "steps"       : steps,
-            "baseline"    : round(baseline, 2),
-            "baseline_pos": pos(baseline),
-            "total"       : round(total, 2),
-            "total_pos"   : pos(total),
-            "flag_logodds": round(float(np.log(threshold / (1 - threshold))), 2),
-            "flag_pos"    : pos(float(np.log(threshold / (1 - threshold)))),
-            "axis"        : [{"v": v, "pos": pos(v)} for v in range(-10, 11, 5)],
             "form"        : data,
         }
 

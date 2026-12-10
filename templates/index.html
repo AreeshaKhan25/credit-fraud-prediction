@@ -10,11 +10,8 @@
 <body>
 {% set f = request.form %}
 {% set err = error_field if error_field else '' %}
-{% set ns = namespace(n=0, others_set=false) %}
-{% for k in (strong | map(attribute='name') | list) + others %}
-    {% if f.get(k) and f.get(k)|float != 0 %}{% set ns.n = ns.n + 1 %}{% if k in others %}{% set ns.others_set = true %}{% endif %}{% endif %}
-{% endfor %}
-{% set others_open = err in others or ns.others_set %}
+{% set ns = namespace(n=0) %}
+{% for i in range(1, 29) %}{% if f.get('v' ~ i) and f.get('v' ~ i)|float != 0 %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}
 
 {% macro numfield(name, label, hint='', cls='') -%}
 <div class="field {{ cls }}">
@@ -50,23 +47,12 @@
     <div class="layout">
         <form class="panel" action="/predict" method="POST" id="score-form" novalidate>
             <h2>Transaction</h2>
-            <p class="desc">Fill it in, load a sample, or paste a row from <code>creditcard.csv</code>.</p>
+            <p class="desc">Fill it in, or start from the dataset average.</p>
 
             <div class="tools" role="group" aria-label="Fill the form">
                 <button type="button" class="btn btn-secondary" data-sample="average">Average transaction</button>
-                <button type="button" class="btn btn-secondary" data-sample="fraud">Synthetic fraud pattern</button>
-                <button type="button" class="btn btn-secondary" id="paste-toggle" aria-expanded="false" aria-controls="paste">Paste a dataset row</button>
             </div>
 
-            <div class="paste" id="paste" hidden>
-                <label class="section-title" for="paste-text">Dataset row</label>
-                <p class="desc" id="paste-help">30 values in dataset order: Time, V1 to V28, Amount. A 31st value (Class) is ignored.</p>
-                <textarea id="paste-text" aria-describedby="paste-help paste-status" spellcheck="false"></textarea>
-                <div class="paste-actions">
-                    <button type="button" class="btn btn-secondary" id="paste-fill">Fill the form</button>
-                    <span class="status-text" id="paste-status" aria-live="polite"></span>
-                </div>
-            </div>
 
             <div class="field-row">
                 <div class="field">
@@ -94,23 +80,12 @@
             </div>
 
             <fieldset class="section">
-                <legend class="visually-hidden">Strongest signals</legend>
-                <p class="section-title" aria-hidden="true">Strongest signals</p>
-                <p class="desc">The five PCA features the model weighs most. Blank counts as 0, the dataset average.</p>
-                <div class="signals">
-                    {% for s in strong %}{{ numfield(s.name, s.label, s.hint) }}{% endfor %}
+                <legend class="section-title">PCA features V1 to V28</legend>
+                <p class="desc">The bank anonymised these with PCA. Leave a field blank to use 0, the dataset average.</p>
+                <div class="v-grid">
+                    {% for i in range(1, 29) %}{{ numfield('v' ~ i, 'V' ~ i) }}{% endfor %}
                 </div>
             </fieldset>
-
-            <details class="others" {% if others_open %}open{% endif %}>
-                <summary>
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
-                    Other features <span class="count">({{ others | length }}, blank = 0)</span>
-                </summary>
-                <div class="v-grid">
-                    {% for name in others %}{{ numfield(name, name | upper) }}{% endfor %}
-                </div>
-            </details>
         </form>
 
         <aside class="sticky" aria-labelledby="summary-title">
@@ -128,7 +103,7 @@
             </section>
             <section class="panel">
                 <h2>How it decides</h2>
-                <p class="side-note">Each feature gets a weight. The weighted sum becomes a score from 0 to 100%; <strong>30% or more is flagged</strong>.</p>
+                <p class="side-note">The model gives the transaction a fraud probability. <strong>30% or more is flagged as fraud</strong>, not the usual 50%.</p>
                 <p class="side-note">At that line the model catches <strong>90% of fraud</strong>. About 3 to 7 of every 100 flagged transactions are actual fraud.</p>
                 <p class="side-note">Trained on 284,807 transactions, 492 of them fraud. AUC 0.9679.</p>
             </section>
@@ -144,14 +119,9 @@
     var amount = document.getElementById('amount');
     var time = document.getElementById('time');
     var vInputs = Array.prototype.slice.call(form.querySelectorAll('input[name^="v"]'));
-    var others = form.querySelector('details.others');
 
     // "average": every feature at its dataset mean (Amount/Time are the scaler's means).
-    // "fraud": the three strongest fraud signals pushed a few units. Not a real dataset row.
-    var samples = {
-        average: { amount: '88.35', time: '94813', v: {} },
-        fraud:   { amount: '1.00', time: '40000', v: { v14: '-2.5', v4: '2', v10: '-1.5' } }
-    };
+    var samples = { average: { amount: '88.35', time: '94813', v: {} } };
 
     function money(x) {
         var n = parseFloat(x);
@@ -183,30 +153,6 @@
         });
     });
 
-    var toggle = document.getElementById('paste-toggle');
-    var paste = document.getElementById('paste');
-    var status = document.getElementById('paste-status');
-    toggle.addEventListener('click', function () {
-        var open = paste.hidden;
-        paste.hidden = !open;
-        toggle.setAttribute('aria-expanded', String(open));
-        if (open) document.getElementById('paste-text').focus();
-    });
-    document.getElementById('paste-fill').addEventListener('click', function () {
-        var parts = document.getElementById('paste-text').value.replace(/"/g, '').trim().split(/[\s,;]+/).filter(Boolean);
-        var nums = parts.map(Number);
-        if ((nums.length !== 30 && nums.length !== 31) || nums.some(isNaN)) {
-            status.textContent = 'Expected 30 numbers (Time, V1 to V28, Amount); found ' + nums.length + (nums.some(isNaN) ? ' with text in it.' : '.');
-            status.classList.add('bad');
-            return;
-        }
-        var v = {};
-        for (var i = 1; i <= 28; i++) v['v' + i] = String(nums[i]);
-        fill(String(nums[29]), String(nums[0]), v);
-        others.open = true;
-        status.classList.remove('bad');
-        status.textContent = 'Filled 30 values. Check them, then score.';
-    });
 
     form.addEventListener('submit', function () {
         var b = document.querySelector('button[form="score-form"]');

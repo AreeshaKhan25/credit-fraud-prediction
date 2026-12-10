@@ -11,7 +11,6 @@
 {% set fraud = result.prediction == 1 %}
 {% set kind = 'fraud' if fraud else 'legit' %}
 {% set flag = '%g'|format(result.threshold) %}
-{% macro signed(x) %}{{ ('+' if x > 0 else '−') ~ '%.2f'|format(x|abs) }}{% endmacro %}
 
 <div class="wrap">
     <header class="bar">
@@ -65,58 +64,7 @@
         </div>
     </section>
 
-    <div class="layout" style="margin-top: var(--gap)">
-        <section class="panel" aria-labelledby="why-title">
-            <h2 id="why-title">How the score adds up</h2>
-            <p class="desc">The model works in log-odds. It starts at a baseline, each feature adds its weight times its value, and the total is turned into the score. A total right of the dashed flag line ({{ signed(result.flag_logodds) }}) is flagged.</p>
-
-            <div class="wf" style="--flag: {{ result.flag_pos }}%">
-                <div class="wf-row wf-axis" aria-hidden="true">
-                    <span class="wf-name">Step</span>
-                    <div class="wf-track">
-                        <span class="flag" style="left: {{ result.flag_pos }}%">Flag line</span>
-                        {% for a in result.axis %}<span style="left: {{ a.pos }}%">{{ ('+' if a.v > 0 else '−' if a.v < 0 else '') ~ (a.v|abs) }}</span>{% endfor %}
-                    </div>
-                    <span class="wf-effect">Change</span>
-                </div>
-
-                <div class="wf-row">
-                    <div class="wf-name">Baseline<small>every transaction</small></div>
-                    <div class="wf-track"><span class="wf-dot" style="left: {{ result.baseline_pos }}%"></span></div>
-                    <div class="wf-effect">{{ signed(result.baseline) }}</div>
-                </div>
-
-                {% for s in result.steps %}
-                {% set up = s.effect > 0 %}
-                <div class="wf-row">
-                    <div class="wf-name">{{ s.name }}
-                        <small>
-                        {% if s.value is none %}together
-                        {% elif s.name == 'Amount' %}€{{ '%.2f'|format(s.value) }}
-                        {% elif s.name == 'Time' %}{{ '{:,.0f}'.format(s.value) }} s
-                        {% else %}value {{ '%.2f'|format(s.value) }}{% endif %}
-                        </small>
-                    </div>
-                    <div class="wf-track"><span class="wf-bar {{ 'up' if up else 'down' }}" style="left: {{ s.left }}%; width: {{ s.width }}%"></span></div>
-                    <div class="wf-effect {{ 'up' if up else 'down' }}">{{ signed(s.effect) }}</div>
-                </div>
-                {% endfor %}
-
-                <div class="wf-row wf-total">
-                    <div class="wf-name">Total<small>score {{ result.score_text }}</small></div>
-                    <div class="wf-track"><span class="wf-dot {{ kind }}" style="left: {{ result.total_pos }}%"></span></div>
-                    <div class="wf-effect">{{ signed(result.total) }}</div>
-                </div>
-            </div>
-
-            <p class="wf-legend">
-                <span><i class="up"></i>Pushes toward fraud</span>
-                <span><i class="down"></i>Pushes toward legitimate</span>
-                <span><i class="flag"></i>Flag line ({{ flag }}% score)</span>
-            </p>
-        </section>
-
-        <aside>
+    <div class="pair">
             <section class="panel" aria-labelledby="tx-title">
                 <h2 id="tx-title">Transaction</h2>
                 <dl class="kv">
@@ -128,7 +76,7 @@
                 {% if result.entered %}
                 <div class="chips">{% for name, v in result.entered %}<span class="chip">{{ name }} {{ '%.2f'|format(v) }}</span>{% endfor %}</div>
                 {% else %}
-                <p class="hint" style="margin-top:4px">None. All 28 PCA features at 0, the dataset average.</p>
+                <p class="hint">None. All 28 PCA features at 0, the dataset average.</p>
                 {% endif %}
             </section>
 
@@ -144,7 +92,6 @@
                     {% endif %}
                 </div>
             </section>
-        </aside>
     </div>
 </main>
 

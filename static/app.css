@@ -217,40 +217,12 @@ details.others summary .count { font-weight: 400; color: var(--muted); }
 .operating strong { color: var(--ink); font-weight: 600; }
 .verdict-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 24px; }
 
-/* ---------- Waterfall ---------- */
-.wf { margin-top: 20px; }
-.wf-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 78px; gap: 16px; align-items: center; }
-.wf-row + .wf-row { border-top: 1px solid var(--rule); }
-.wf-row > * { padding: 9px 0; }
-.wf-name { font-size: 15px; font-weight: 500; line-height: 1.3; }
-.wf-name small { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; }
-.wf-track { position: relative; height: 40px; }
-.wf-track::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--flag); width: 0; border-left: 2px dashed #8b949b; }
-.wf-bar { position: absolute; top: 12px; height: 16px; }
-.wf-bar.up { background: var(--fraud); }
-.wf-bar.down { background: var(--legit); }
-.wf-dot { position: absolute; top: 13px; width: 14px; height: 14px; transform: translateX(-7px); background: var(--ink); border-radius: 50%; }
-.wf-total .wf-dot { width: 4px; height: 26px; top: 7px; border-radius: 0; transform: translateX(-2px); }
-.wf-total .wf-dot.fraud { background: var(--fraud); }
-.wf-total .wf-dot.legit { background: var(--legit); }
-.wf-effect { text-align: right; font-size: 15px; font-weight: 600; }
-.wf-effect.up { color: var(--fraud); }
-.wf-effect.down { color: var(--legit); }
-.wf-total { border-top: 2px solid var(--ink) !important; }
-.wf-total .wf-name { font-weight: 600; }
-.wf-axis .wf-track { height: 40px; }
-.wf-axis .wf-track::after { display: none; }
-.wf-axis .wf-track span { position: absolute; bottom: 4px; transform: translateX(-50%); font-size: 12.5px; color: var(--muted); }
-.wf-axis .wf-track span.flag { color: var(--ink); font-weight: 600; bottom: auto; top: 0; }
-.wf-axis .wf-name, .wf-axis .wf-effect { font-size: 12.5px; color: var(--muted); font-weight: 400; }
-.wf-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; font-size: 13px; color: var(--muted); }
-.wf-legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
-.wf-legend i.up { background: var(--fraud); }
-.wf-legend i.down { background: var(--legit); }
-.wf-legend i.flag { width: 0; height: 14px; border-left: 2px dashed #8b949b; margin-right: 8px; }
+/* ---------- Result details ---------- */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); margin-top: var(--gap); align-items: start; }
+.pair .panel + .panel { margin-top: 0; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.chip { font-size: 13px; padding: 2px 8px; background: var(--sunk); border-radius: 4px; }
+.chip { font-size: 13px; padding: 4px 10px; background: var(--sunk); border-radius: 4px; }
 .prose { font-size: 15px; margin-top: 10px; }
 .prose p + p { margin-top: 8px; }
 .prose .muted { color: var(--muted); font-size: 14px; }
@@ -277,6 +249,6 @@ footer { font-size: 13px; color: var(--muted); padding-bottom: 32px; }
   .verdict h1 { font-size: 34px; }
   .score { text-align: left; }
   .score .figure { font-size: 56px; }
-  .wf-row { grid-template-columns: 92px minmax(0, 1fr) 56px; gap: 10px; }
+  .pair { grid-template-columns: 1fr; }
   .ruler-ticks span:nth-child(even) { display: none; }
 }
