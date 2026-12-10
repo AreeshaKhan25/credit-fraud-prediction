@@ -4,288 +4,170 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Credit Card Fraud Detector</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        body {
-            font-family: 'Segoe UI', sans-serif;
-            background: #0f1117;
-            color: #e2e8f0;
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 40px 20px;
-        }
-
-        /* ---------------- Header ---------------- */
-        .header {
-            text-align: center;
-            margin-bottom: 36px;
-        }
-
-        .header h1 {
-            font-size: 2rem;
-            font-weight: 700;
-            color: #ef4444;
-        }
-
-        .header p {
-            color: #64748b;
-            margin-top: 8px;
-            font-size: 0.9rem;
-        }
-
-        .badge {
-            display: inline-block;
-            background: #1e293b;
-            border: 1px solid #334155;
-            color: #94a3b8;
-            font-size: 0.75rem;
-            padding: 4px 12px;
-            border-radius: 20px;
-            margin-top: 10px;
-        }
-
-        /* ---------------- Card ---------------- */
-        .card {
-            background: #1e293b;
-            border: 1px solid #334155;
-            border-radius: 16px;
-            padding: 36px;
-            width: 100%;
-            max-width: 680px;
-        }
-
-        .card h2 {
-            font-size: 1rem;
-            font-weight: 600;
-            color: #94a3b8;
-            margin-bottom: 24px;
-            padding-bottom: 14px;
-            border-bottom: 1px solid #334155;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        /* ---------------- Form ---------------- */
-        .form-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 18px;
-        }
-
-        .form-group {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
-        .form-group.full {
-            grid-column: 1 / -1;
-        }
-
-        label {
-            font-size: 0.78rem;
-            font-weight: 500;
-            color: #94a3b8;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .hint {
-            font-size: 0.72rem;
-            color: #475569;
-            font-weight: 400;
-            text-transform: none;
-        }
-
-        input[type="number"] {
-            background: #0f1117;
-            border: 1px solid #334155;
-            border-radius: 8px;
-            padding: 10px 14px;
-            color: #e2e8f0;
-            font-size: 0.9rem;
-            transition: border-color 0.2s;
-            width: 100%;
-        }
-
-        input[type="number"]:focus {
-            outline: none;
-            border-color: #ef4444;
-        }
-
-        input::placeholder { color: #475569; }
-
-        /* ---------------- V features section ---------------- */
-        .v-section {
-            margin-top: 24px;
-            padding-top: 20px;
-            border-top: 1px solid #334155;
-        }
-
-        .v-section h3 {
-            font-size: 0.78rem;
-            color: #64748b;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 6px;
-        }
-
-        .v-note {
-            font-size: 0.78rem;
-            color: #475569;
-            margin-bottom: 16px;
-            line-height: 1.5;
-        }
-
-        .v-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 10px;
-        }
-
-        .v-group {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
-
-        .v-group label {
-            font-size: 0.7rem;
-        }
-
-        .v-group input {
-            padding: 8px 10px;
-            font-size: 0.82rem;
-        }
-
-        /* ---------------- Error ---------------- */
-        .error-box {
-            background: #450a0a;
-            border: 1px solid #991b1b;
-            border-radius: 8px;
-            padding: 12px 16px;
-            color: #fca5a5;
-            font-size: 0.88rem;
-            margin-bottom: 20px;
-        }
-
-        /* ---------------- Button ---------------- */
-        .btn {
-            width: 100%;
-            margin-top: 28px;
-            padding: 14px;
-            background: #ef4444;
-            color: white;
-            border: none;
-            border-radius: 10px;
-            font-size: 1rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-
-        .btn:hover { background: #dc2626; }
-
-        /* ---------------- Info ---------------- */
-        .info-box {
-            background: #0f172a;
-            border: 1px solid #1e293b;
-            border-radius: 10px;
-            padding: 14px 18px;
-            margin-top: 20px;
-            font-size: 0.8rem;
-            color: #475569;
-            line-height: 1.7;
-        }
-
-        .info-box span { color: #94a3b8; font-weight: 500; }
-
-        .footer {
-            margin-top: 32px;
-            color: #334155;
-            font-size: 0.75rem;
-        }
-
-        @media (max-width: 540px) {
-            .card { padding: 24px 18px; }
-            .form-grid { grid-template-columns: 1fr; }
-            .v-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-    </style>
+    <link rel="preload" href="{{ url_for('static', filename='fonts/geist-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body>
+    {% set amt = request.form.get('amount', '') %}
+    {% set tm = request.form.get('time', '') %}
 
-    <div class="header">
-        <h1>🛡️ Fraud Detection System</h1>
-        <p>Credit Card Transaction Analyser — Logistic Regression Model</p>
-        <span class="badge">AUC 0.9679 · Threshold 0.30 · Recall 90%</span>
-    </div>
+    <div class="band">
+        <div class="wrap">
+            <header class="bar">
+                <a class="wordmark" href="/">
+                    <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="5" width="18" height="12.5" rx="2.25"/><path d="M2 9h18M5.5 14h3.5"/></svg>
+                    Fraud check
+                </a>
+                <span class="bar-meta">Logistic regression · class-balanced</span>
+            </header>
 
-    <div class="card">
-        <h2>Enter Transaction Details</h2>
-
-        {% if error %}
-        <div class="error-box">⚠️ {{ error }}</div>
-        {% endif %}
-
-        <form action="/predict" method="POST">
-
-            <div class="form-grid">
-
-                <div class="form-group">
-                    <label>Amount <span class="hint">(€)</span></label>
-                    <input type="number" name="amount" placeholder="e.g. 149.62"
-                           step="0.01" min="0" required
-                           value="{{ request.form.get('amount', '') }}">
+            <section class="hero">
+                <div class="rise">
+                    <h1>Is this card transaction fraud?</h1>
+                    <p class="lede">Enter a transaction and the model scores it in under a second. Anything at 30% fraud probability or more is flagged.</p>
+                    <dl class="facts">
+                        <div class="fact"><dt>AUC</dt><dd>0.9679</dd></div>
+                        <div class="fact"><dt>Fraud caught</dt><dd>90%</dd></div>
+                        <div class="fact"><dt>Flag line</dt><dd>30%</dd></div>
+                        <div class="fact"><dt>Trained on</dt><dd>284,807</dd></div>
+                    </dl>
                 </div>
 
-                <div class="form-group">
-                    <label>Time <span class="hint">(seconds since first txn)</span></label>
-                    <input type="number" name="time" placeholder="e.g. 0"
-                           step="1" min="0" required
-                           value="{{ request.form.get('time', '') }}">
-                </div>
-
-            </div>
-
-            <!-- V1 - V28 Features -->
-            <div class="v-section">
-                <h3>V1 — V28 Features</h3>
-                <p class="v-note">
-                    PCA transformed features — anonymized for privacy.
-                    Leave as 0 if unknown. Real values come from your bank's transaction data.
-                </p>
-
-                <div class="v-grid">
-                    {% for i in range(1, 29) %}
-                    <div class="v-group">
-                        <label>V{{ i }}</label>
-                        <input type="number" name="v{{ i }}"
-                               placeholder="0" step="0.000001"
-                               value="{{ request.form.get('v' ~ i, '') }}">
+                <div class="card-face rise rise-2" aria-hidden="true">
+                    <div class="card-top">
+                        <span class="chip"></span>
+                        <span class="card-brand">Fraud check</span>
                     </div>
-                    {% endfor %}
+                    <div class="card-amount {{ '' if amt else 'empty' }}" id="card-amount">€{{ '%.2f'|format(amt|float) if amt else '0.00' }}</div>
+                    <div class="card-bottom">
+                        <div>Time<strong id="card-time">{{ tm if tm else '0' }} s</strong></div>
+                        <div class="right">Features set<strong id="card-count">0 of 28</strong></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <main class="wrap">
+        <section class="panel rise rise-3" aria-labelledby="form-title">
+            <div class="panel-head">
+                <div>
+                    <h2 id="form-title">Transaction</h2>
+                    <p class="desc">Fill it in yourself, or start from a sample.</p>
+                </div>
+                <div class="samples" role="group" aria-label="Load a sample">
+                    <button type="button" class="btn btn-secondary" data-sample="average">Average transaction</button>
+                    <button type="button" class="btn btn-secondary" data-sample="fraud">Synthetic fraud pattern</button>
                 </div>
             </div>
 
-            <button type="submit" class="btn">
-                🔍 Analyse Transaction
-            </button>
+            {% if error %}
+            <div class="notice" role="alert">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 10.75v.5"/></svg>
+                <span>{{ error }}</span>
+            </div>
+            {% endif %}
 
-        </form>
+            <form action="/predict" method="POST" id="score-form">
+                <div class="field-pair">
+                    <div class="field">
+                        <label for="amount">Amount</label>
+                        <div class="input-wrap has-unit">
+                            <span class="unit" aria-hidden="true">€</span>
+                            <input type="number" id="amount" name="amount" placeholder="149.62"
+                                   step="0.01" min="0" required inputmode="decimal" value="{{ amt }}">
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="time">Time</label>
+                        <div class="input-wrap has-unit-end">
+                            <input type="number" id="time" name="time" placeholder="0"
+                                   step="1" min="0" required inputmode="numeric"
+                                   aria-describedby="time-help" value="{{ tm }}">
+                            <span class="unit unit-end" aria-hidden="true">seconds</span>
+                        </div>
+                        <span class="help" id="time-help">Since the first transaction in the dataset (it spans 48 hours)</span>
+                    </div>
+                </div>
 
-        <div class="info-box">
-            <span>Threshold :</span> 0.30 — if fraud probability >= 30% → flagged as fraud<br>
-            <span>Recall :</span> 90% — model catches 9 out of every 10 real fraud cases<br>
-            <span>AUC :</span> 0.9679 — strong separation between fraud and legitimate
-        </div>
+                <fieldset class="pca" aria-describedby="pca-desc">
+                    <legend>PCA features V1 to V28</legend>
+                    <p class="desc" id="pca-desc">The bank anonymised these by PCA, so each averages 0. Leave a field empty to use 0.</p>
+                    <div class="v-grid">
+                        {% for i in range(1, 29) %}
+                        <div class="field">
+                            <label for="v{{ i }}">V{{ i }}</label>
+                            <input type="number" id="v{{ i }}" name="v{{ i }}" placeholder="0"
+                                   step="any" inputmode="decimal" value="{{ request.form.get('v' ~ i, '') }}">
+                        </div>
+                        {% endfor %}
+                    </div>
+                </fieldset>
 
-    </div>
+                <div class="actions">
+                    <button type="submit" class="btn btn-primary btn-lg">Score transaction</button>
+                    <a href="/" class="btn btn-text">Clear form</a>
+                </div>
+            </form>
+        </section>
+    </main>
 
-    <div class="footer">Credit Card Fraud Detection · Logistic Regression · AUC 0.9679</div>
+    <footer class="wrap">Credit card fraud detection · logistic regression · Kaggle credit card fraud dataset</footer>
 
+    <script>
+    (function () {
+        var form = document.getElementById('score-form');
+        var amount = document.getElementById('amount');
+        var time = document.getElementById('time');
+        var cardAmount = document.getElementById('card-amount');
+        var cardTime = document.getElementById('card-time');
+        var cardCount = document.getElementById('card-count');
+        var vInputs = Array.prototype.slice.call(form.querySelectorAll('.v-grid input'));
+
+        // Samples. "average": every PCA feature at its mean (0).
+        // "fraud": the model's three strongest fraud signals pushed a few units (not a real dataset row).
+        var samples = {
+            average: { amount: '88.35', time: '94813', v: {} },
+            fraud:   { amount: '1.00', time: '40000', v: { v14: '-2.5', v4: '2', v10: '-1.5' } }
+        };
+
+        function fmtMoney(x) {
+            var n = parseFloat(x);
+            return isNaN(n) ? '0.00' : n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+        function sync() {
+            cardAmount.textContent = '€' + fmtMoney(amount.value);
+            cardAmount.classList.toggle('empty', amount.value === '');
+            cardAmount.classList.remove('bump'); void cardAmount.offsetWidth; cardAmount.classList.add('bump');
+            cardTime.textContent = (time.value || '0') + ' s';
+            var n = 0;
+            vInputs.forEach(function (el) {
+                var on = el.value !== '' && parseFloat(el.value) !== 0;
+                el.classList.toggle('set', on);
+                if (on) n++;
+            });
+            cardCount.textContent = n + ' of 28';
+        }
+        form.addEventListener('input', sync);
+
+        document.querySelectorAll('[data-sample]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var s = samples[btn.dataset.sample];
+                amount.value = s.amount;
+                time.value = s.time;
+                vInputs.forEach(function (el) { el.value = s.v[el.name] || ''; });
+                sync();
+            });
+        });
+
+        form.addEventListener('submit', function () {
+            var b = form.querySelector('.btn-primary');
+            b.setAttribute('aria-busy', 'true');
+            b.textContent = 'Scoring…';
+        });
+
+        sync();
+    })();
+    </script>
 </body>
 </html>

@@ -140,6 +140,19 @@ def predict():
         # risk level
         risk_level, risk_icon = get_risk_level(fraud_prob)
 
+        # why: each feature's push on the log-odds (coef * input), largest first
+        contribs = model.coef_[0] * input_df.values[0]
+        raw = [time] + v_features + [amount]
+        order = sorted((i for i in range(len(contribs)) if abs(contribs[i]) >= 0.005),
+                       key=lambda i: -abs(contribs[i]))[:6]
+        top = max([abs(contribs[i]) for i in order] + [1e-9])
+        drivers = [{
+            "name"  : feature_columns[i],
+            "value" : raw[i],
+            "effect": round(float(contribs[i]), 2),
+            "width" : round(abs(float(contribs[i])) / top * 100, 1),
+        } for i in order]
+
         # result dict
         result = {
             "prediction"  : prediction,
@@ -150,6 +163,8 @@ def predict():
             "risk_icon"   : risk_icon,
             "amount"      : amount,
             "time"        : time,
+            "drivers"     : drivers,
+            "baseline"    : round(float(model.intercept_[0]), 2),
         }
 
         return render_template("result.html", result=result)
