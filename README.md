@@ -132,6 +132,25 @@ The result shows whether the model score meets the review cutoff.
 
 ---
 
+## Demo & Dummy Test Data
+
+Use these verified test inputs in the web form (`http://127.0.0.1:5000/`) to demonstrate different outcomes:
+
+| Case | Transaction amount | Elapsed time (seconds) | Optional anonymized features (`V1`–`V28`) | Fraud Score | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| **Normal Purchase** | `25.50` | `1200` | Leave all blank (`0`) | `3.79%` | **Not flagged** |
+| **Borderline (Crosses 30% Cutoff)** | `250.00` | `25000` | `V14 = -1.35` (rest blank) | `36.13%` | **Flagged for review** |
+| **Clear Fraud Pattern** | `120.00` | `5000` | `V4 = 5`, `V10 = -6`, `V12 = -8`, `V14 = -9` | `100.0%` | **Flagged for review** |
+| **Micro-Test Fraud** | `9.25` | `18500` | `V4 = 3.8`, `V11 = 4.2`, `V12 = -6.5`, `V14 = -7.8`, `V17 = -5` | `100.0%` | **Flagged for review** |
+
+### Why These `V1`–`V28` Values Are Used
+
+- **Privacy via PCA**: `V1`–`V28` are anonymized Principal Component Analysis (PCA) features representing hidden transaction behavior (location, device, merchant, spending patterns) without exposing private customer details.
+- **Normal vs. Anomaly**: Normal behavior is centered near `0` (leaving them blank defaults to `0`, giving **Not flagged**). Large shifts away from `0` indicate anomalous behavior.
+- **Strongest Model Weights**: In `models/balanced_model.pkl`, `V10` (`-1.631`), `V14` (`-1.378`), and `V12` (`-1.123`) have negative weights (negative inputs push fraud probability up), while `V4` (`+1.164`) has a positive weight (positive inputs push fraud probability up).
+
+---
+
 ## Frontend motion
 
 The Flask app serves a checked-in animation bundle. To rebuild it after editing the motion source, run npm ci and npm run build:motion. The form and results also work with JavaScript disabled and respect the device's reduced-motion setting.
