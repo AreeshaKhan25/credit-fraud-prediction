@@ -1,164 +1,90 @@
-"""
-Credit Card Fraud Detection — Flask App
+"""Flask interface for the trained credit card fraud screening model."""
 
-Folder Structure :
-    credit-fraud-prediction/
-    ├── app.py                <- this file
-    ├── models/
-    │   ├── balanced_model.pkl
-    │   ├── basic_model.pkl
-    │   ├── scaler.pkl
-    │   ├── features_columns.pkl
-    │   └── threshold.pkl
-    └── templates/
-        ├── index.html
-        └── result.html
-
-Run : python app.py
-"""
-
-from flask import Flask, render_template, request
-import pickle
-import pandas as pd
+import math
 import os
-import sys
+import pickle
+from pathlib import Path
 
-# Ensure emoji console prints work cleanly on Windows terminals
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+import pandas as pd
+from flask import Flask, render_template, request
 
-# always load models relative to where app.py is located
-# not relative to where you run the command from
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-def model_path(filename):
-    return os.path.join(BASE_DIR, "models", filename)
 app = Flask(__name__)
+MODEL_DIR = Path(__file__).resolve().parent / "models"
+
+with (MODEL_DIR / "balanced_model.pkl").open("rb") as file:
+    model = pickle.load(file)
+with (MODEL_DIR / "scaler.pkl").open("rb") as file:
+    scaler = pickle.load(file)
+with (MODEL_DIR / "features_columns.pkl").open("rb") as file:
+    feature_columns = pickle.load(file)
+with (MODEL_DIR / "threshold.pkl").open("rb") as file:
+    threshold = pickle.load(file)
 
 
-# ---------------- Load Models ----------------
-# load once when app starts — not on every request
-
-with open(model_path("balanced_model.pkl"),   "rb") as f: model           = pickle.load(f)
-with open(model_path("scaler.pkl"),           "rb") as f: scaler          = pickle.load(f)
-with open(model_path("features_columns.pkl"), "rb") as f: feature_columns = pickle.load(f)
-with open(model_path("threshold.pkl"),        "rb") as f: threshold       = pickle.load(f)
-
-
-print("✅ All models loaded")
-print("Features expected :", feature_columns)
-print("Threshold         :", threshold)
-
-
-# ---------------- Validation ----------------
-def validate_input(data):
-
-    required = ["amount", "time"]
-
-    for field in required:
-        if not data.get(field):
-            return False, f"{field} is required"
-
-    try:
-        amount = float(data["amount"])
-        time   = float(data["time"])
-
-        if amount < 0:
-            return False, "Amount cannot be negative"
-
-        if time < 0:
-            return False, "Time cannot be negative"
-
-    except ValueError:
-        return False, "Amount and Time must be numeric"
-
-    return True, None
-
-
-# ---------------- Risk Level ----------------
-def get_risk_level(probability):
-    if probability < 0.1:
-        return "Very Low",  "🟢"
-    elif probability < 0.3:
-        return "Low",       "🟡"
-    elif probability < 0.5:
-        return "Medium",    "🟠"
-    elif probability < 0.7:
-        return "High",      "🔴"
-    else:
-        return "Very High", "🚨"
-
-
-# ---------------- Home — Form ----------------
-@app.route("/", methods=["GET"])
+@app.get("/")
 def index():
     return render_template("index.html")
 
 
-# ---------------- Predict ----------------
-@app.route("/predict", methods=["POST"])
+@app.post("/predict")
 def predict():
+    required_fields = {"amount": "Transaction amount", "time": "Elapsed time"}
+    component_fields = {f"v{i}": f"Component {i} (V{i})" for i in range(1, 29)}
+    show_components = any(request.form.get(field, "").strip() for field in component_fields)
 
-    # get form data
-    data = request.form.to_dict()
-
-    # validate
-    valid, error = validate_input(data)
-    if not valid:
-        return render_template("index.html", error=error)
-
-    try:
-        # get amount and time from form
-        amount = float(data["amount"])
-        time   = float(data["time"])
-
-        # get V1-V28 from form — default to 0 if not provided
-        v_features = []
-        for i in range(1, 29):
-            val = data.get(f"v{i}", 0)
-            v_features.append(float(val) if val != "" else 0.0)
-
-        # scale Amount and Time — same scaler fitted on training data
-        scaled_df = pd.DataFrame([[amount, time]], columns=["Amount", "Time"])
-        scaled = scaler.transform(scaled_df)
-        amount_scaled = scaled[0][0]
-        time_scaled   = scaled[0][1]
-
-        # build feature DataFrame in same column order as training
-        # order : Time, V1-V28, Amount
-        input_df = pd.DataFrame(
-            [[time_scaled] + v_features + [amount_scaled]],
-            columns=feature_columns,
+    def invalid(field, message):
+        return render_template(
+            "index.html",
+            error={"field": field, "message": message},
+            show_components=show_components,
         )
 
-        # predict probability of fraud (class 1)
-        fraud_prob  = model.predict_proba(input_df)[0][1]
+    values = {}
+    missing_components = 0
+    for field, label in {**required_fields, **component_fields}.items():
+        raw = request.form.get(field, "").strip()
+        if not raw:
+            if field in required_fields:
+                return invalid(field, f"Enter a value for {label.lower()}.")
+            missing_components += 1
+            raw = "0"
+        try:
+            value = float(raw)
+        except ValueError:
+            return invalid(field, f"{label} must be a number.")
+        if not math.isfinite(value):
+            return invalid(field, f"{label} must be a finite number.")
+        if field in required_fields and value < 0:
+            return invalid(field, f"{label} must be zero or greater.")
+        values[field] = value
 
-        # apply threshold — not default 0.5
-        prediction  = int(fraud_prob >= threshold)
+    scaled_input = pd.DataFrame([[values["amount"], values["time"]]], columns=["Amount", "Time"])
+    scaled_amount, scaled_time = scaler.transform(scaled_input)[0]
+    components = [values[field] for field in component_fields]
+    model_input = pd.DataFrame(
+        [[scaled_time, *components, scaled_amount]], columns=feature_columns
+    )
+    fraud_score = model.predict_proba(model_input)[0][1]
+    if not math.isfinite(fraud_score):
+        return render_template(
+            "index.html",
+            scoring_error="The model could not score these values. Check them against the original dataset row.",
+            show_components=show_components,
+        )
+    return render_template(
+        "result.html",
+        result={
+            "flagged": fraud_score >= threshold,
+            "score": f"{fraud_score * 100:.2f}",
+            "cutoff": f"{threshold:.0%}",
+            "amount": request.form["amount"].strip(),
+            "time": request.form["time"].strip(),
+            "missing_components": missing_components,
+        },
+    )
 
-        # risk level
-        risk_level, risk_icon = get_risk_level(fraud_prob)
 
-        # result dict
-        result = {
-            "prediction"  : prediction,
-            "label"       : "FRAUD"      if prediction == 1 else "LEGITIMATE",
-            "probability" : round(float(fraud_prob) * 100, 2),
-            "threshold"   : round(threshold * 100, 1),
-            "risk_level"  : risk_level,
-            "risk_icon"   : risk_icon,
-            "amount"      : amount,
-            "time"        : time,
-        }
-
-        return render_template("result.html", result=result)
-
-    except Exception as e:
-        return render_template("index.html", error=str(e))
-
-
-# ---------------- Run ----------------
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="127.0.0.1", port=port, debug=True)

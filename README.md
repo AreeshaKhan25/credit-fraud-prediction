@@ -10,7 +10,7 @@ Originally sourced from [`Alyan-khattak/AI_ML_Journey`](https://github.com/Alyan
 
 - **Imbalanced Classification Pipeline**: Handles extreme class imbalance (0.17% fraud across 284,807 transactions) using `class_weight="balanced"` and `StandardScaler` on `Amount` and `Time`.
 - **Tuned Decision Threshold (`0.30`)**: Lowers the classification threshold from the default `0.50` to `0.30` to prioritize catching fraudulent transactions (90% fraud recall, 0.9679 ROC AUC).
-- **Interactive Flask Web UI**: Dark-themed responsive web form (`templates/index.html`) accepting `Amount`, `Time`, and optional `V1`–`V28` PCA features, with a detailed probability & risk breakdown page (`templates/result.html`).
+- **Flask web interface**: Enter the transaction amount and elapsed time, optionally supply anonymized PCA values, and compare the fraud score with the review cutoff.
 - **Pre-trained Artifacts**: Ready-to-run serialized model, scaler, feature schema, and threshold in `models/`.
 - **VS Code Ready**: Includes `.vscode/settings.json`, `.vscode/launch.json`, `.vscode/tasks.json`, and `.vscode/extensions.json` pre-wired to `.venv`.
 
@@ -26,18 +26,6 @@ Trained on the [Kaggle Credit Card Fraud Detection](https://www.kaggle.com/datas
 | Fraud Recall | 0.61 (90 / 148 caught) | **0.90** (133 / 148 caught) |
 | Frauds Missed | 58 / 148 | **15 / 148** (43 more frauds caught) |
 | ROC AUC | — | **0.9679** |
-
-### Risk Level Scale (`app.py`)
-
-| Fraud Probability | Risk Level |
-| --- | --- |
-| `< 10%` | 🟢 Very Low |
-| `10% – < 30%` | 🟡 Low |
-| `30% – < 50%` | 🟠 Medium |
-| `50% – < 70%` | 🔴 High |
-| `>= 70%` | 🚨 Very High |
-
----
 
 ## Project Structure
 
@@ -56,7 +44,7 @@ credit-fraud-prediction/
 │   └── threshold.pkl            # Decision threshold (0.3)
 ├── templates/
 │   ├── index.html               # Transaction input form UI
-│   └── result.html              # Fraud probability, risk level & explanation UI
+│   └── result.html              # Screening score and review decision
 ├── app.py                       # Flask server and inference pipeline
 ├── fraud_detection.ipynb        # End-to-end EDA, training, ROC/AUC & model export
 ├── requirements.txt             # Pinned Python dependencies (scikit-learn==1.8.0)
@@ -136,9 +124,11 @@ $env:PORT=5050; python app.py
 
 ### Input Fields
 
-- **Amount (`€`)**: Required, non-negative numeric value.
-- **Time (`seconds`)**: Required, non-negative numeric value (seconds elapsed since the first transaction in the dataset).
-- **V1 – V28**: Optional PCA-transformed features (default to `0.0` if left blank).
+- **Transaction amount** (dataset column: Amount): Required, non-negative number. Use the amount as recorded in the dataset.
+- **Elapsed time (seconds)** (dataset column: Time): Required, non-negative number of seconds since the first transaction in the dataset.
+- **Anonymized principal components 1–28** (dataset columns: V1–V28): Optional numbers from the matching columns. The original variables behind the components are anonymized. Blanks use zero, and the result identifies the score as a demo estimate.
+
+The result shows whether the model score meets the review cutoff.
 
 ---
 
