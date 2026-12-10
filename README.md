@@ -2,7 +2,7 @@
 
 A machine learning and web application project for detecting fraudulent credit card transactions using **Logistic Regression** with class-weight balancing and custom probability thresholding, served via a **Flask** web interface.
 
-Originally sourced from [`Alyan-khattak/AI_ML_Journey`](https://github.com/Alyan-khattak/AI_ML_Journey/tree/main/15.Machine_Learning_ML/1_SuperVised_Learning/2_Logistic_Regression/Credict_Fraud_Prediction) and configured with an aligned Python virtual environment, VS Code workspace settings, dependency pins, and web UI fixes. Forked from [`AreeshaKhan25/credit-fraud-prediction`](https://github.com/AreeshaKhan25/credit-fraud-prediction); this copy adds a redesigned, simpler web interface.
+Originally sourced from [`Alyan-khattak/AI_ML_Journey`](https://github.com/Alyan-khattak/AI_ML_Journey/tree/main/15.Machine_Learning_ML/1_SuperVised_Learning/2_Logistic_Regression/Credict_Fraud_Prediction) and configured with an aligned Python virtual environment, VS Code workspace settings, dependency pins, and web UI fixes.
 
 ---
 
@@ -71,7 +71,7 @@ credit-fraud-prediction/
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/mehmoodul024-art/credit-fraud-prediction.git
+git clone https://github.com/AreeshaKhan25/credit-fraud-prediction.git
 cd credit-fraud-prediction
 ```
 
