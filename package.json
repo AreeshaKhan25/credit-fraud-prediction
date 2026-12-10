@@ -1,0 +1,13 @@
+{
+  "name": "credit-fraud-screening-ui",
+  "private": true,
+  "scripts": {
+    "build:motion": "esbuild frontend/screening-motion.js --bundle --minify --legal-comments=inline --format=esm --outfile=static/screening-motion.js"
+  },
+  "dependencies": {
+    "motion": "12.23.26"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

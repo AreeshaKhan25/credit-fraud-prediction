@@ -1,16 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Screen a transaction{% endblock %}
 {% block content %}
-<h1>Screen a transaction</h1>
-<p class="intro">Enter values from a dataset row or try sample values to see how the model classifies a transaction.</p>
-<form class="panel" action="{{ url_for('predict') }}" method="post">
+<form class="panel" action="{{ url_for('predict') }}" method="post" aria-labelledby="page-title">
+    <div class="intro" data-reveal>
+        <h1 id="page-title">Screen a transaction</h1>
+        <p>Enter values from a dataset row or try sample values to see how the model classifies a transaction.</p>
+    </div>
     {% if error %}
     <p class="notice error" role="alert"><a href="#{{ error.field }}">{{ error.message }}</a></p>
     {% endif %}
     {% if scoring_error %}
     <p class="notice error" role="alert">{{ scoring_error }}</p>
     {% endif %}
-    <div class="core-fields">
+    <div class="core-fields" data-reveal>
         {% for field, label, hint, example in [
             ('amount', 'Transaction amount', 'Enter the amount as recorded in the dataset.', '149.62'),
             ('time', 'Elapsed time (seconds)', 'Count from the first transaction in the dataset.', '3600')
@@ -25,7 +27,7 @@
         </div>
         {% endfor %}
     </div>
-    <details class="advanced"{% if show_components %} open{% endif %}>
+    <details class="advanced" data-reveal{% if show_components %} open{% endif %}>
         <summary>Optional anonymized features (V1–V28)</summary>
         <p class="hint" id="components-hint">Each field is a principal component from the dataset. Copy values from the matching V columns, including negative values. Blank fields use zero for a demo estimate.</p>
         <div class="component-fields">
@@ -40,6 +42,6 @@
             {% endfor %}
         </div>
     </details>
-    <button class="button" type="submit">Analyze transaction</button>
+    <button class="button" type="submit" data-reveal>Analyze transaction <span aria-hidden="true">↗</span></button>
 </form>
 {% endblock %}

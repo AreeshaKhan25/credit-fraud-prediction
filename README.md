@@ -132,6 +132,10 @@ The result shows whether the model score meets the review cutoff.
 
 ---
 
+## Frontend motion
+
+The Flask app serves a checked-in animation bundle. To rebuild it after editing the motion source, run npm ci and npm run build:motion. The form and results also work with JavaScript disabled and respect the device's reduced-motion setting.
+
 ## Troubleshooting
 
 - **Model unpickling version warning**: Ensure you are running inside `.venv` with `scikit-learn==1.8.0` installed (`pip install -r requirements.txt`).

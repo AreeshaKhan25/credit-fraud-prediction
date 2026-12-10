@@ -5,9 +5,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{% endblock %} | Credit Card Fraud Detection</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='screening.css') }}">
+    <script type="module" src="{{ url_for('static', filename='screening-motion.js') }}"></script>
 </head>
 <body>
-    <header class="site-header"><a href="{{ url_for('index') }}">Credit Card Fraud Detection</a></header>
-    <main class="workspace">{% block content %}{% endblock %}</main>
+    <header class="site-header">
+        <div class="site-bar">
+            <a href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>Credit Card Fraud Detection</a>
+        </div>
+    </header>
+    <main class="workspace">
+        <div class="visual" aria-hidden="true">
+            <div class="orbit"></div>
+            <div class="cards">
+                <div class="payment-card card-back"></div>
+                <div class="payment-card card-front">
+                    <div class="chip"></div>
+                    <div class="card-mark"></div>
+                    <div class="signal-bars">
+                        {% for height in (22, 38, 31, 61, 53, 79, 100) %}
+                        <span style="--height: {{ height }}%"></span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% block content %}{% endblock %}
+    </main>
 </body>
 </html>

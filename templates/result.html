@@ -1,23 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Screening result{% endblock %}
 {% block content %}
-<h1 class="intro">Screening result</h1>
-<section class="panel" aria-labelledby="decision">
-    <div class="result-heading">
-        <div>
-            <h2 id="decision">{{ 'Flagged for review' if result.flagged else 'Not flagged' }}</h2>
-            <p>{{ 'The model score meets or exceeds the review cutoff.' if result.flagged else 'The model score is below the review cutoff.' }}</p>
-        </div>
-        <dl class="score"><dt>Fraud model score</dt><dd>{{ result.score }}%</dd></dl>
+<section class="panel result" aria-labelledby="page-title" data-flagged="{{ 'true' if result.flagged else 'false' }}">
+    <h1 class="intro" id="page-title" data-reveal>Screening result</h1>
+    <div class="result-heading" data-reveal>
+        <h2 id="decision">{{ 'Flagged for review' if result.flagged else 'Not flagged' }}</h2>
+        <p>{{ 'The model score meets or exceeds the review cutoff.' if result.flagged else 'The model score is below the review cutoff.' }}</p>
     </div>
-    <dl class="facts">
+    <dl class="score" data-reveal>
+        <dt>Fraud model score</dt>
+        <dd>{{ result.score }}%</dd>
+        <dd class="score-track" aria-hidden="true" style="--score: {{ result.score }}%; --cutoff: {{ result.cutoff }}">
+            <span class="score-fill"></span>
+            <span class="score-cutoff"></span>
+        </dd>
+    </dl>
+    <dl class="facts" data-reveal>
         <div><dt>Review cutoff</dt><dd>{{ result.cutoff }}</dd></div>
         <div><dt>Transaction amount</dt><dd>{{ result.amount }}</dd></div>
         <div><dt>Elapsed time</dt><dd>{{ result.time }} seconds</dd></div>
     </dl>
     {% if result.missing_components %}
-    <p class="notice">Demo estimate. The model used zero for {{ result.missing_components }} missing PCA {{ 'input' if result.missing_components == 1 else 'inputs' }}.</p>
+    <p class="notice" data-reveal>Demo estimate. The model used zero for {{ result.missing_components }} missing PCA {{ 'input' if result.missing_components == 1 else 'inputs' }}.</p>
     {% endif %}
-    <a class="button" href="{{ url_for('index') }}">Analyze another transaction</a>
+    <a class="button" data-reveal href="{{ url_for('index') }}">Analyze another transaction <span aria-hidden="true">↗</span></a>
 </section>
 {% endblock %}
