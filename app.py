@@ -49,30 +49,30 @@ print("✅ All models loaded")
 print("Features expected :", feature_columns)
 print("Threshold         :", threshold)
 
-
 # ---------------- Validation ----------------
 def validate_input(data):
+    """Return (ok, field, message); field names the input to mark invalid."""
 
-    required = ["amount", "time"]
+    checks = [("amount", "an amount in euros"), ("time", "the time in seconds")]
+    for field, what in checks:
+        raw = data.get(field, "").strip()
+        if raw == "":
+            return False, field, f"Enter {what}, 0 or more."
+        try:
+            if float(raw) < 0:
+                return False, field, f"Enter {what}, 0 or more."
+        except ValueError:
+            return False, field, f"Enter {what} as a number."
 
-    for field in required:
-        if not data.get(field):
-            return False, f"{field} is required"
+    for i in range(1, 29):
+        raw = data.get(f"v{i}", "").strip()
+        if raw:
+            try:
+                float(raw)
+            except ValueError:
+                return False, f"v{i}", f"V{i} must be a number, or left blank for 0."
 
-    try:
-        amount = float(data["amount"])
-        time   = float(data["time"])
-
-        if amount < 0:
-            return False, "Amount cannot be negative"
-
-        if time < 0:
-            return False, "Time cannot be negative"
-
-    except ValueError:
-        return False, "Amount and Time must be numeric"
-
-    return True, None
+    return True, None, None
 
 
 # ---------------- Risk Level ----------------
@@ -90,7 +90,8 @@ def get_risk_level(probability):
 
 
 # ---------------- Home — Form ----------------
-@app.route("/", methods=["GET"])
+# POST comes from "Adjust inputs" on the result page and refills the form
+@app.route("/", methods=["GET", "POST"])
 def index():
     return render_template("index.html")
 
@@ -103,9 +104,9 @@ def predict():
     data = request.form.to_dict()
 
     # validate
-    valid, error = validate_input(data)
+    valid, field, error = validate_input(data)
     if not valid:
-        return render_template("index.html", error=error)
+        return render_template("index.html", error=error, error_field=field), 400
 
     try:
         # get amount and time from form
@@ -115,8 +116,8 @@ def predict():
         # get V1-V28 from form — default to 0 if not provided
         v_features = []
         for i in range(1, 29):
-            val = data.get(f"v{i}", 0)
-            v_features.append(float(val) if val != "" else 0.0)
+            val = data.get(f"v{i}", "").strip()
+            v_features.append(float(val) if val else 0.0)
 
         # scale Amount and Time — same scaler fitted on training data
         scaled_df = pd.DataFrame([[amount, time]], columns=["Amount", "Time"])
@@ -140,22 +141,30 @@ def predict():
         # risk level
         risk_level, risk_icon = get_risk_level(fraud_prob)
 
+        score = float(fraud_prob) * 100
+        entered = [(f"V{i+1}", v) for i, v in enumerate(v_features) if v != 0]
+
         # result dict
         result = {
             "prediction"  : prediction,
-            "label"       : "FRAUD"      if prediction == 1 else "LEGITIMATE",
-            "probability" : round(float(fraud_prob) * 100, 2),
+            "label"       : "Fraud" if prediction == 1 else "Legitimate",
+            "probability" : round(score, 2),
+            "score_text"  : "<1%" if score < 1 else ">99%" if score > 99 else f"{round(score)}%",
             "threshold"   : round(threshold * 100, 1),
             "risk_level"  : risk_level,
-            "risk_icon"   : risk_icon,
             "amount"      : amount,
             "time"        : time,
+            "time_text"   : f"{int(time // 3600)} h {int(time % 3600 // 60)} min",
+            "entered"     : entered,
+            "form"        : data,
         }
 
         return render_template("result.html", result=result)
 
-    except Exception as e:
-        return render_template("index.html", error=str(e))
+    except Exception:
+        app.logger.exception("Scoring failed")
+        return render_template("index.html",
+                               error="The model could not score this transaction. Check the values and try again."), 500
 
 
 # ---------------- Run ----------------
