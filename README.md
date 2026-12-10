@@ -2,7 +2,7 @@
 
 A machine learning and web application project for detecting fraudulent credit card transactions using **Logistic Regression** with class-weight balancing and custom probability thresholding, served via a **Flask** web interface.
 
-Originally sourced from [`Alyan-khattak/AI_ML_Journey`](https://github.com/Alyan-khattak/AI_ML_Journey/tree/main/15.Machine_Learning_ML/1_SuperVised_Learning/2_Logistic_Regression/Credict_Fraud_Prediction) and configured with an aligned Python virtual environment, VS Code workspace settings, dependency pins, and web UI fixes.
+Originally sourced from [`Alyan-khattak/AI_ML_Journey`](https://github.com/Alyan-khattak/AI_ML_Journey/tree/main/15.Machine_Learning_ML/1_SuperVised_Learning/2_Logistic_Regression/Credict_Fraud_Prediction) and configured with an aligned Python virtual environment, VS Code workspace settings, dependency pins, and web UI fixes. Forked from [`AreeshaKhan25/credit-fraud-prediction`](https://github.com/AreeshaKhan25/credit-fraud-prediction); this copy adds a redesigned, simpler web interface.
 
 ---
 
@@ -10,7 +10,8 @@ Originally sourced from [`Alyan-khattak/AI_ML_Journey`](https://github.com/Alyan
 
 - **Imbalanced Classification Pipeline**: Handles extreme class imbalance (0.17% fraud across 284,807 transactions) using `class_weight="balanced"` and `StandardScaler` on `Amount` and `Time`.
 - **Tuned Decision Threshold (`0.30`)**: Lowers the classification threshold from the default `0.50` to `0.30` to prioritize catching fraudulent transactions (90% fraud recall, 0.9679 ROC AUC).
-- **Interactive Flask Web UI**: Dark-themed responsive web form (`templates/index.html`) accepting `Amount`, `Time`, and optional `V1`–`V28` PCA features, with a detailed probability & risk breakdown page (`templates/result.html`).
+- **Flask Web UI**: A light, responsive form (`templates/index.html`) for `Amount`, `Time` and optional `V1`–`V28`, and a result page (`templates/result.html`) showing the verdict, the fraud score and where it falls against the 30% flag line.
+- **Demo helpers**: an *Average transaction* button fills in the dataset average, and *Adjust inputs* on the result page goes back to the form with your values still filled in.
 - **Pre-trained Artifacts**: Ready-to-run serialized model, scaler, feature schema, and threshold in `models/`.
 - **VS Code Ready**: Includes `.vscode/settings.json`, `.vscode/launch.json`, `.vscode/tasks.json`, and `.vscode/extensions.json` pre-wired to `.venv`.
 
@@ -27,15 +28,11 @@ Trained on the [Kaggle Credit Card Fraud Detection](https://www.kaggle.com/datas
 | Frauds Missed | 58 / 148 | **15 / 148** (43 more frauds caught) |
 | ROC AUC | — | **0.9679** |
 
-### Risk Level Scale (`app.py`)
+### Reading the Result
 
-| Fraud Probability | Risk Level |
-| --- | --- |
-| `< 10%` | 🟢 Very Low |
-| `10% – < 30%` | 🟡 Low |
-| `30% – < 50%` | 🟠 Medium |
-| `50% – < 70%` | 🔴 High |
-| `>= 70%` | 🚨 Very High |
+- **Fraud score**: the model's fraud probability, shown rounded (e.g. `99%`; the exact value is in the details).
+- **Verdict**: `Fraud` when the score is `30%` or more, otherwise `Legitimate`.
+- At the `30%` line the model catches about 90% of fraud, but only about 3 to 7 of every 100 flagged transactions are actual fraud, so treat the score as a ranking, not a certainty.
 
 ---
 
@@ -54,9 +51,12 @@ credit-fraud-prediction/
 │   ├── features_columns.pkl     # Feature order: ['Time', 'V1'..'V28', 'Amount']
 │   ├── scaler.pkl               # StandardScaler fitted on ['Amount', 'Time']
 │   └── threshold.pkl            # Decision threshold (0.3)
+├── static/
+│   ├── app.css                  # Shared styles for both pages
+│   └── fonts/                   # IBM Plex Sans and Source Serif 4, served locally (works offline)
 ├── templates/
-│   ├── index.html               # Transaction input form UI
-│   └── result.html              # Fraud probability, risk level & explanation UI
+│   ├── index.html               # Transaction input form
+│   └── result.html              # Verdict, fraud score and 30% flag line
 ├── app.py                       # Flask server and inference pipeline
 ├── fraud_detection.ipynb        # End-to-end EDA, training, ROC/AUC & model export
 ├── requirements.txt             # Pinned Python dependencies (scikit-learn==1.8.0)
@@ -71,7 +71,7 @@ credit-fraud-prediction/
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/AreeshaKhan25/credit-fraud-prediction.git
+git clone https://github.com/mehmoodul024-art/credit-fraud-prediction.git
 cd credit-fraud-prediction
 ```
 
@@ -131,14 +131,17 @@ $env:PORT=5050; python app.py
 
 | Route | Method | Description |
 | --- | --- | --- |
-| `/` | `GET` | Renders the transaction input form (`Amount`, `Time`, optional `V1`–`V28`). |
-| `/predict` | `POST` | Validates inputs, scales `Amount` and `Time`, orders features as `Time, V1..V28, Amount`, evaluates probability against the `0.3` threshold, and renders `result.html`. |
+| `/` | `GET` | Renders the empty transaction input form (`Amount`, `Time`, optional `V1`–`V28`). |
+| `/` | `POST` | Renders the form pre-filled with posted values (used by *Adjust inputs* on the result page). |
+| `/predict` | `POST` | Validates inputs, scales `Amount` and `Time`, orders features as `Time, V1..V28, Amount`, evaluates probability against the `0.3` threshold, and renders `result.html`. Invalid input re-renders the form with the error shown on the field. |
 
 ### Input Fields
 
 - **Amount (`€`)**: Required, non-negative numeric value.
 - **Time (`seconds`)**: Required, non-negative numeric value (seconds elapsed since the first transaction in the dataset).
-- **V1 – V28**: Optional PCA-transformed features (default to `0.0` if left blank).
+- **V1 – V28**: Optional PCA-transformed features (default to `0.0`, the dataset average, if left blank).
+
+If a value is missing or not a number, the form comes back with a message under that field, for example *"Enter an amount in euros, 0 or more."*
 
 ---
 
