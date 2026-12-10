@@ -3,126 +3,151 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Result — Fraud Detection</title>
-    <link rel="preload" href="{{ url_for('static', filename='fonts/geist-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <title>Fraud check — {{ 'flagged as fraud' if result.prediction == 1 else 'looks legitimate' }}</title>
+    <link rel="preload" href="{{ url_for('static', filename='fonts/ibm-plex-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body>
-    {% set fraud = result.prediction == 1 %}
-    {% set flag = '%g'|format(result.threshold) %}
+{% set fraud = result.prediction == 1 %}
+{% set kind = 'fraud' if fraud else 'legit' %}
+{% set flag = '%g'|format(result.threshold) %}
+{% macro signed(x) %}{{ ('+' if x > 0 else '−') ~ '%.2f'|format(x|abs) }}{% endmacro %}
 
-    <div class="band {{ 'fraud' if fraud else 'legit' }}">
-        <div class="wrap">
-            <header class="bar">
-                <a class="wordmark" href="/">
-                    <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="5" width="18" height="12.5" rx="2.25"/><path d="M2 9h18M5.5 14h3.5"/></svg>
-                    Fraud check
-                </a>
-                <span class="bar-meta">Logistic regression · class-balanced · AUC 0.9679</span>
-            </header>
+<div class="wrap">
+    <header class="bar">
+        <a class="wordmark" href="/">
+            <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="5" width="18" height="12.5" rx="2"/><path d="M2 9h18M5.5 14h3.5"/></svg>
+            Fraud check
+        </a>
+        <span class="bar-meta">Logistic regression, class-balanced, flags at 30%</span>
+    </header>
+</div>
 
-            <section class="verdict" aria-labelledby="verdict-title">
-                <div class="verdict-grid">
-                    <div class="rise">
-                        <h1 id="verdict-title">{{ 'Flagged as fraud' if fraud else 'Looks legitimate' }}</h1>
-                        <p class="lede">
-                            {% if fraud %}
-                            The fraud probability is at or above the {{ flag }}% flag line. Block it and verify with the cardholder.
-                            {% else %}
-                            The fraud probability is below the {{ flag }}% flag line. The transaction can go through.
-                            {% endif %}
-                        </p>
-                    </div>
-                    <div class="big-score rise rise-2">
-                        <div class="figure">{{ '%.2f'|format(result.probability) }}<small>%</small></div>
-                        <div class="label">fraud probability · {{ result.risk_level|lower }} risk</div>
-                    </div>
-                </div>
-
-                <div class="scale" role="img"
-                     aria-label="Fraud probability {{ '%.2f'|format(result.probability) }}% on a scale from 0 to 100, flag line at {{ flag }}%">
-                    <div class="scale-track">
-                        <div class="scale-fill" style="width: {{ result.probability }}%"></div>
-                        <div class="scale-flag" style="left: {{ result.threshold }}%"></div>
-                    </div>
-                    <div class="scale-labels" aria-hidden="true">
-                        <span class="at-start">0%</span>
-                        <span class="at-flag" style="left: {{ result.threshold }}%">Flag at {{ flag }}%</span>
-                        <span class="at-end">100%</span>
-                    </div>
-                </div>
-
-                <div class="verdict-actions">
-                    <a href="/" class="btn btn-light btn-lg">Score another transaction</a>
-                </div>
-            </section>
-        </div>
-    </div>
-
-    <main class="wrap">
-        <div class="result-grid">
-            <section class="panel rise rise-3" aria-labelledby="why-title">
-                <h2 id="why-title">Why the model decided this</h2>
-                <p class="desc">The features that moved this score the most, up to six. Each bar is that feature's weight times its value, in log-odds.</p>
-
-                <div class="drivers">
-                    <div class="drivers-axis" aria-hidden="true">
-                        <span>Feature</span>
-                        <span class="sides"><span class="to-legit">Toward legitimate</span><span class="to-fraud">Toward fraud</span></span>
-                        <span style="text-align:right">Effect</span>
-                    </div>
-                    {% for d in result.drivers %}
-                    {% set up = d.effect > 0 %}
-                    <div class="driver">
-                        <div class="name">{{ d.name }}
-                            <span>
-                            {% if d.name == 'Amount' %}€{{ '%.2f'|format(d.value) }}
-                            {% elif d.name == 'Time' %}{{ '%g'|format(d.value) }} s
-                            {% else %}{{ '%.2f'|format(d.value) }}{% endif %}
-                            </span>
-                        </div>
-                        <div class="track">
-                            <div class="bar-fill {{ 'up' if up else 'down' }}"
-                                 style="width: {{ d.width / 2 }}%; animation-delay: {{ 300 + loop.index0 * 70 }}ms"></div>
-                        </div>
-                        <div class="effect {{ 'up' if up else 'down' }}">{{ '%+.2f'|format(d.effect) }}</div>
-                    </div>
-                    {% else %}
-                    <p class="drivers-note">No feature moved the score away from its starting point.</p>
-                    {% endfor %}
-                </div>
-                <p class="drivers-note">Every transaction starts at {{ '%.2f'|format(result.baseline) }} before any feature counts. Features push it up or down; the total becomes the probability.</p>
-            </section>
-
-            <div class="stack">
-                <section class="panel rise rise-4" aria-labelledby="details-title">
-                    <h2 id="details-title">Transaction</h2>
-                    <dl class="rows">
-                        <div class="row"><dt>Amount</dt><dd class="money">€{{ '%.2f'|format(result.amount) }}</dd></div>
-                        <div class="row"><dt>Time</dt><dd>{{ '%g'|format(result.time) }} seconds</dd></div>
-                        <div class="row"><dt>Fraud probability</dt><dd>{{ '%.2f'|format(result.probability) }}%</dd></div>
-                        <div class="row"><dt>Flag line</dt><dd>{{ flag }}%</dd></div>
-                        <div class="row"><dt>Risk level</dt><dd>{{ result.risk_level }}</dd></div>
-                        <div class="row"><dt>Decision</dt><dd>{{ result.label|capitalize }}</dd></div>
-                    </dl>
-                </section>
-
-                <section class="panel rise rise-4" aria-labelledby="next-title">
-                    <h2 id="next-title">What to do</h2>
-                    <div class="prose">
-                        {% if fraud %}
-                        <p><strong>Block the transaction</strong> and contact the cardholder to verify it. The model catches 90% of real fraud cases.</p>
-                        <p class="muted">This may be a false alarm. Of every 100 flagged transactions, about 3 to 7 are actual fraud.</p>
-                        {% else %}
-                        <p><strong>Allow the transaction</strong> to proceed normally.</p>
-                        <p class="muted">With an AUC of 0.9679, the model separates fraud from legitimate transactions well, but no score is certain.</p>
-                        {% endif %}
-                    </div>
-                </section>
+<main class="wrap">
+    <section class="panel" aria-labelledby="verdict-title">
+        <div class="verdict">
+            <div>
+                <span class="status {{ kind }}">{{ result.label }}</span>
+                <h1 id="verdict-title">{{ 'Flagged as fraud' if fraud else 'Looks legitimate' }}</h1>
+                <p class="lede">
+                    {% if fraud %}The model score is at or above the {{ flag }}% flag line. Block the transaction and verify it with the cardholder.
+                    {% else %}The model score is below the {{ flag }}% flag line. The transaction can go through.{% endif %}
+                </p>
+            </div>
+            <div class="score">
+                <div class="figure {{ kind }}">{{ result.score_text }}</div>
+                <div class="label">model score</div>
             </div>
         </div>
-    </main>
 
-    <footer class="wrap">Credit card fraud detection · logistic regression · trained on 284,807 transactions</footer>
+        <div class="ruler-wrap">
+            <div class="ruler" role="img" aria-label="Model score {{ result.score_text }} on a scale from 0 to 100%, flag line at {{ flag }}%">
+                <div class="ruler-track">
+                    <div class="ruler-zone" style="left: {{ result.threshold }}%"></div>
+                    <div class="ruler-flag" style="left: {{ result.threshold }}%">
+                        <span class="ruler-flag-label">Flag line {{ flag }}%</span>
+                    </div>
+                    <div class="ruler-needle {{ kind }}" style="left: {{ [[result.probability, 0.4]|max, 99.6]|min }}%"></div>
+                </div>
+                <div class="ruler-ticks" aria-hidden="true">
+                    {% for t in range(0, 101, 10) %}<span style="left: {{ t }}%">{{ t }}%</span>{% endfor %}
+                </div>
+            </div>
+        </div>
+        <p class="operating">At the {{ flag }}% line the model catches <strong>90% of fraud</strong>, but only about 3 to 7 of every 100 flagged transactions are actual fraud. Read the score as a ranking, not a certainty.</p>
+
+        <div class="verdict-actions">
+            <form action="/" method="POST">
+                {% for k, v in result.form.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+                <button type="submit" class="btn btn-primary">Adjust inputs</button>
+            </form>
+            <a href="/" class="btn btn-secondary">New transaction</a>
+        </div>
+    </section>
+
+    <div class="layout" style="margin-top: var(--gap)">
+        <section class="panel" aria-labelledby="why-title">
+            <h2 id="why-title">How the score adds up</h2>
+            <p class="desc">The model works in log-odds. It starts at a baseline, each feature adds its weight times its value, and the total is turned into the score. A total right of the dashed flag line ({{ signed(result.flag_logodds) }}) is flagged.</p>
+
+            <div class="wf" style="--flag: {{ result.flag_pos }}%">
+                <div class="wf-row wf-axis" aria-hidden="true">
+                    <span class="wf-name">Step</span>
+                    <div class="wf-track">
+                        <span class="flag" style="left: {{ result.flag_pos }}%">Flag line</span>
+                        {% for a in result.axis %}<span style="left: {{ a.pos }}%">{{ ('+' if a.v > 0 else '−' if a.v < 0 else '') ~ (a.v|abs) }}</span>{% endfor %}
+                    </div>
+                    <span class="wf-effect">Change</span>
+                </div>
+
+                <div class="wf-row">
+                    <div class="wf-name">Baseline<small>every transaction</small></div>
+                    <div class="wf-track"><span class="wf-dot" style="left: {{ result.baseline_pos }}%"></span></div>
+                    <div class="wf-effect">{{ signed(result.baseline) }}</div>
+                </div>
+
+                {% for s in result.steps %}
+                {% set up = s.effect > 0 %}
+                <div class="wf-row">
+                    <div class="wf-name">{{ s.name }}
+                        <small>
+                        {% if s.value is none %}together
+                        {% elif s.name == 'Amount' %}€{{ '%.2f'|format(s.value) }}
+                        {% elif s.name == 'Time' %}{{ '{:,.0f}'.format(s.value) }} s
+                        {% else %}value {{ '%.2f'|format(s.value) }}{% endif %}
+                        </small>
+                    </div>
+                    <div class="wf-track"><span class="wf-bar {{ 'up' if up else 'down' }}" style="left: {{ s.left }}%; width: {{ s.width }}%"></span></div>
+                    <div class="wf-effect {{ 'up' if up else 'down' }}">{{ signed(s.effect) }}</div>
+                </div>
+                {% endfor %}
+
+                <div class="wf-row wf-total">
+                    <div class="wf-name">Total<small>score {{ result.score_text }}</small></div>
+                    <div class="wf-track"><span class="wf-dot {{ kind }}" style="left: {{ result.total_pos }}%"></span></div>
+                    <div class="wf-effect">{{ signed(result.total) }}</div>
+                </div>
+            </div>
+
+            <p class="wf-legend">
+                <span><i class="up"></i>Pushes toward fraud</span>
+                <span><i class="down"></i>Pushes toward legitimate</span>
+                <span><i class="flag"></i>Flag line ({{ flag }}% score)</span>
+            </p>
+        </section>
+
+        <aside>
+            <section class="panel" aria-labelledby="tx-title">
+                <h2 id="tx-title">Transaction</h2>
+                <dl class="kv">
+                    <div><dt>Amount</dt><dd class="big">€{{ '{:,.2f}'.format(result.amount) }}</dd></div>
+                    <div><dt>Time</dt><dd>{{ '{:,.0f}'.format(result.time) }} s ({{ result.time_text }})</dd></div>
+                    <div><dt>Model score</dt><dd>{{ '%.2f'|format(result.probability) }}%</dd></div>
+                </dl>
+                <p class="side-note">Features entered</p>
+                {% if result.entered %}
+                <div class="chips">{% for name, v in result.entered %}<span class="chip">{{ name }} {{ '%.2f'|format(v) }}</span>{% endfor %}</div>
+                {% else %}
+                <p class="hint" style="margin-top:4px">None. All 28 PCA features at 0, the dataset average.</p>
+                {% endif %}
+            </section>
+
+            <section class="panel" aria-labelledby="next-title">
+                <h2 id="next-title">What to do</h2>
+                <div class="prose">
+                    {% if fraud %}
+                    <p><strong>Block the transaction</strong> and contact the cardholder to verify it.</p>
+                    <p class="muted">This may be a false alarm: most flagged transactions turn out to be legitimate.</p>
+                    {% else %}
+                    <p><strong>Allow the transaction</strong> to proceed normally.</p>
+                    <p class="muted">About 1 in 10 fraud cases still scores below the flag line.</p>
+                    {% endif %}
+                </div>
+            </section>
+        </aside>
+    </div>
+</main>
+
+<footer class="wrap">Credit card fraud detection, ML course project.</footer>
 </body>
 </html>

@@ -3,171 +3,219 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Credit Card Fraud Detector</title>
-    <link rel="preload" href="{{ url_for('static', filename='fonts/geist-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <title>Fraud check — score a transaction</title>
+    <link rel="preload" href="{{ url_for('static', filename='fonts/ibm-plex-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body>
-    {% set amt = request.form.get('amount', '') %}
-    {% set tm = request.form.get('time', '') %}
+{% set f = request.form %}
+{% set err = error_field if error_field else '' %}
+{% set ns = namespace(n=0, others_set=false) %}
+{% for k in (strong | map(attribute='name') | list) + others %}
+    {% if f.get(k) and f.get(k)|float != 0 %}{% set ns.n = ns.n + 1 %}{% if k in others %}{% set ns.others_set = true %}{% endif %}{% endif %}
+{% endfor %}
+{% set others_open = err in others or ns.others_set %}
 
-    <div class="band">
-        <div class="wrap">
-            <header class="bar">
-                <a class="wordmark" href="/">
-                    <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="5" width="18" height="12.5" rx="2.25"/><path d="M2 9h18M5.5 14h3.5"/></svg>
-                    Fraud check
-                </a>
-                <span class="bar-meta">Logistic regression · class-balanced</span>
-            </header>
+{% macro numfield(name, label, hint='', cls='') -%}
+<div class="field {{ cls }}">
+    <label for="{{ name }}">{{ label }}</label>
+    <input type="number" id="{{ name }}" name="{{ name }}" step="any" inputmode="decimal"
+           value="{{ f.get(name, '') }}"
+           {% if err == name %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>
+    {% if err == name %}<span class="error-text" id="{{ name }}-error" role="alert">{{ error }}</span>
+    {% elif hint %}<span class="hint" id="{{ name }}-hint">{{ hint }}</span>{% endif %}
+</div>
+{%- endmacro %}
 
-            <section class="hero">
-                <div class="rise">
-                    <h1>Is this card transaction fraud?</h1>
-                    <p class="lede">Enter a transaction and the model scores it in under a second. Anything at 30% fraud probability or more is flagged.</p>
-                    <dl class="facts">
-                        <div class="fact"><dt>AUC</dt><dd>0.9679</dd></div>
-                        <div class="fact"><dt>Fraud caught</dt><dd>90%</dd></div>
-                        <div class="fact"><dt>Flag line</dt><dd>30%</dd></div>
-                        <div class="fact"><dt>Trained on</dt><dd>284,807</dd></div>
-                    </dl>
-                </div>
+<div class="wrap">
+    <header class="bar">
+        <a class="wordmark" href="/">
+            <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="5" width="18" height="12.5" rx="2"/><path d="M2 9h18M5.5 14h3.5"/></svg>
+            Fraud check
+        </a>
+        <span class="bar-meta">Logistic regression, class-balanced, flags at 30%</span>
+    </header>
+</div>
 
-                <div class="card-face rise rise-2" aria-hidden="true">
-                    <div class="card-top">
-                        <span class="chip"></span>
-                        <span class="card-brand">Fraud check</span>
-                    </div>
-                    <div class="card-amount {{ '' if amt else 'empty' }}" id="card-amount">€{{ '%.2f'|format(amt|float) if amt else '0.00' }}</div>
-                    <div class="card-bottom">
-                        <div>Time<strong id="card-time">{{ tm if tm else '0' }} s</strong></div>
-                        <div class="right">Features set<strong id="card-count">0 of 28</strong></div>
-                    </div>
-                </div>
-            </section>
-        </div>
+<main class="wrap">
+    <div class="page-head">
+        <h1>Score a transaction</h1>
+        <p class="lede">Enter one transaction from the Kaggle credit card fraud dataset. The model flags it when its score reaches 30%.</p>
     </div>
 
-    <main class="wrap">
-        <section class="panel rise rise-3" aria-labelledby="form-title">
-            <div class="panel-head">
-                <div>
-                    <h2 id="form-title">Transaction</h2>
-                    <p class="desc">Fill it in yourself, or start from a sample.</p>
-                </div>
-                <div class="samples" role="group" aria-label="Load a sample">
-                    <button type="button" class="btn btn-secondary" data-sample="average">Average transaction</button>
-                    <button type="button" class="btn btn-secondary" data-sample="fraud">Synthetic fraud pattern</button>
+    {% if error and not err %}
+    <p class="panel error-text page-error" role="alert">{{ error }}</p>
+    {% endif %}
+
+    <div class="layout">
+        <form class="panel" action="/predict" method="POST" id="score-form" novalidate>
+            <h2>Transaction</h2>
+            <p class="desc">Fill it in, load a sample, or paste a row from <code>creditcard.csv</code>.</p>
+
+            <div class="tools" role="group" aria-label="Fill the form">
+                <button type="button" class="btn btn-secondary" data-sample="average">Average transaction</button>
+                <button type="button" class="btn btn-secondary" data-sample="fraud">Synthetic fraud pattern</button>
+                <button type="button" class="btn btn-secondary" id="paste-toggle" aria-expanded="false" aria-controls="paste">Paste a dataset row</button>
+            </div>
+
+            <div class="paste" id="paste" hidden>
+                <label class="section-title" for="paste-text">Dataset row</label>
+                <p class="desc" id="paste-help">30 values in dataset order: Time, V1 to V28, Amount. A 31st value (Class) is ignored.</p>
+                <textarea id="paste-text" aria-describedby="paste-help paste-status" spellcheck="false"></textarea>
+                <div class="paste-actions">
+                    <button type="button" class="btn btn-secondary" id="paste-fill">Fill the form</button>
+                    <span class="status-text" id="paste-status" aria-live="polite"></span>
                 </div>
             </div>
 
-            {% if error %}
-            <div class="notice" role="alert">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 10.75v.5"/></svg>
-                <span>{{ error }}</span>
-            </div>
-            {% endif %}
-
-            <form action="/predict" method="POST" id="score-form">
-                <div class="field-pair">
-                    <div class="field">
-                        <label for="amount">Amount</label>
-                        <div class="input-wrap has-unit">
-                            <span class="unit" aria-hidden="true">€</span>
-                            <input type="number" id="amount" name="amount" placeholder="149.62"
-                                   step="0.01" min="0" required inputmode="decimal" value="{{ amt }}">
-                        </div>
+            <div class="field-row">
+                <div class="field">
+                    <label for="amount">Amount</label>
+                    <div class="input-wrap has-start">
+                        <span class="unit start" aria-hidden="true">€</span>
+                        <input type="number" id="amount" name="amount" step="0.01" min="0" inputmode="decimal"
+                               value="{{ f.get('amount', '') }}"
+                               {% if err == 'amount' %}aria-invalid="true" aria-describedby="amount-error"{% endif %}>
                     </div>
-                    <div class="field">
-                        <label for="time">Time</label>
-                        <div class="input-wrap has-unit-end">
-                            <input type="number" id="time" name="time" placeholder="0"
-                                   step="1" min="0" required inputmode="numeric"
-                                   aria-describedby="time-help" value="{{ tm }}">
-                            <span class="unit unit-end" aria-hidden="true">seconds</span>
-                        </div>
-                        <span class="help" id="time-help">Since the first transaction in the dataset (it spans 48 hours)</span>
-                    </div>
+                    {% if err == 'amount' %}<span class="error-text" id="amount-error" role="alert">{{ error }}</span>{% endif %}
                 </div>
-
-                <fieldset class="pca" aria-describedby="pca-desc">
-                    <legend>PCA features V1 to V28</legend>
-                    <p class="desc" id="pca-desc">The bank anonymised these by PCA, so each averages 0. Leave a field empty to use 0.</p>
-                    <div class="v-grid">
-                        {% for i in range(1, 29) %}
-                        <div class="field">
-                            <label for="v{{ i }}">V{{ i }}</label>
-                            <input type="number" id="v{{ i }}" name="v{{ i }}" placeholder="0"
-                                   step="any" inputmode="decimal" value="{{ request.form.get('v' ~ i, '') }}">
-                        </div>
-                        {% endfor %}
+                <div class="field">
+                    <label for="time">Time</label>
+                    <div class="input-wrap has-end">
+                        <input type="number" id="time" name="time" step="1" min="0" inputmode="numeric"
+                               value="{{ f.get('time', '') }}"
+                               aria-describedby="{{ 'time-error' if err == 'time' else 'time-hint' }}"
+                               {% if err == 'time' %}aria-invalid="true"{% endif %}>
+                        <span class="unit end" aria-hidden="true">seconds</span>
                     </div>
-                </fieldset>
+                    {% if err == 'time' %}<span class="error-text" id="time-error" role="alert">{{ error }}</span>
+                    {% else %}<span class="hint" id="time-hint">After the first transaction in the dataset, 0 to 172,792 (48 hours)</span>{% endif %}
+                </div>
+            </div>
 
-                <div class="actions">
-                    <button type="submit" class="btn btn-primary btn-lg">Score transaction</button>
+            <fieldset class="section">
+                <legend class="visually-hidden">Strongest signals</legend>
+                <p class="section-title" aria-hidden="true">Strongest signals</p>
+                <p class="desc">The five PCA features the model weighs most. Blank counts as 0, the dataset average.</p>
+                <div class="signals">
+                    {% for s in strong %}{{ numfield(s.name, s.label, s.hint) }}{% endfor %}
+                </div>
+            </fieldset>
+
+            <details class="others" {% if others_open %}open{% endif %}>
+                <summary>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+                    Other features <span class="count">({{ others | length }}, blank = 0)</span>
+                </summary>
+                <div class="v-grid">
+                    {% for name in others %}{{ numfield(name, name | upper) }}{% endfor %}
+                </div>
+            </details>
+        </form>
+
+        <aside class="sticky" aria-labelledby="summary-title">
+            <section class="panel">
+                <h2 id="summary-title">Ready to score</h2>
+                <dl class="kv">
+                    <div><dt>Amount</dt><dd class="big" id="sum-amount">{{ '€%.2f'|format(f.get('amount')|float) if f.get('amount') else '—' }}</dd></div>
+                    <div><dt>Time</dt><dd id="sum-time">{{ f.get('time') ~ ' s' if f.get('time') else '—' }}</dd></div>
+                    <div><dt>Features set</dt><dd id="sum-count">{{ ns.n }} of 28</dd></div>
+                </dl>
+                <div class="verdict-actions">
+                    <button type="submit" form="score-form" class="btn btn-primary btn-block">Score transaction</button>
                     <a href="/" class="btn btn-text">Clear form</a>
                 </div>
-            </form>
-        </section>
-    </main>
+            </section>
+            <section class="panel">
+                <h2>How it decides</h2>
+                <p class="side-note">Each feature gets a weight. The weighted sum becomes a score from 0 to 100%; <strong>30% or more is flagged</strong>.</p>
+                <p class="side-note">At that line the model catches <strong>90% of fraud</strong>. About 3 to 7 of every 100 flagged transactions are actual fraud.</p>
+                <p class="side-note">Trained on 284,807 transactions, 492 of them fraud. AUC 0.9679.</p>
+            </section>
+        </aside>
+    </div>
+</main>
 
-    <footer class="wrap">Credit card fraud detection · logistic regression · Kaggle credit card fraud dataset</footer>
+<footer class="wrap">Credit card fraud detection, ML course project.</footer>
 
-    <script>
-    (function () {
-        var form = document.getElementById('score-form');
-        var amount = document.getElementById('amount');
-        var time = document.getElementById('time');
-        var cardAmount = document.getElementById('card-amount');
-        var cardTime = document.getElementById('card-time');
-        var cardCount = document.getElementById('card-count');
-        var vInputs = Array.prototype.slice.call(form.querySelectorAll('.v-grid input'));
+<script>
+(function () {
+    var form = document.getElementById('score-form');
+    var amount = document.getElementById('amount');
+    var time = document.getElementById('time');
+    var vInputs = Array.prototype.slice.call(form.querySelectorAll('input[name^="v"]'));
+    var others = form.querySelector('details.others');
 
-        // Samples. "average": every PCA feature at its mean (0).
-        // "fraud": the model's three strongest fraud signals pushed a few units (not a real dataset row).
-        var samples = {
-            average: { amount: '88.35', time: '94813', v: {} },
-            fraud:   { amount: '1.00', time: '40000', v: { v14: '-2.5', v4: '2', v10: '-1.5' } }
-        };
+    // "average": every feature at its dataset mean (Amount/Time are the scaler's means).
+    // "fraud": the three strongest fraud signals pushed a few units. Not a real dataset row.
+    var samples = {
+        average: { amount: '88.35', time: '94813', v: {} },
+        fraud:   { amount: '1.00', time: '40000', v: { v14: '-2.5', v4: '2', v10: '-1.5' } }
+    };
 
-        function fmtMoney(x) {
-            var n = parseFloat(x);
-            return isNaN(n) ? '0.00' : n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        }
-        function sync() {
-            cardAmount.textContent = '€' + fmtMoney(amount.value);
-            cardAmount.classList.toggle('empty', amount.value === '');
-            cardAmount.classList.remove('bump'); void cardAmount.offsetWidth; cardAmount.classList.add('bump');
-            cardTime.textContent = (time.value || '0') + ' s';
-            var n = 0;
-            vInputs.forEach(function (el) {
-                var on = el.value !== '' && parseFloat(el.value) !== 0;
-                el.classList.toggle('set', on);
-                if (on) n++;
-            });
-            cardCount.textContent = n + ' of 28';
-        }
-        form.addEventListener('input', sync);
-
-        document.querySelectorAll('[data-sample]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                var s = samples[btn.dataset.sample];
-                amount.value = s.amount;
-                time.value = s.time;
-                vInputs.forEach(function (el) { el.value = s.v[el.name] || ''; });
-                sync();
-            });
+    function money(x) {
+        var n = parseFloat(x);
+        return isNaN(n) ? '—' : '€' + n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function sync() {
+        document.getElementById('sum-amount').textContent = amount.value === '' ? '—' : money(amount.value);
+        document.getElementById('sum-time').textContent = time.value === '' ? '—' : Number(time.value).toLocaleString('en-GB') + ' s';
+        var n = 0;
+        vInputs.forEach(function (el) {
+            var on = el.value !== '' && parseFloat(el.value) !== 0;
+            el.classList.toggle('set', on);
+            if (on) n++;
         });
+        document.getElementById('sum-count').textContent = n + ' of 28';
+    }
+    form.addEventListener('input', sync);
 
-        form.addEventListener('submit', function () {
-            var b = form.querySelector('.btn-primary');
-            b.setAttribute('aria-busy', 'true');
-            b.textContent = 'Scoring…';
-        });
-
+    function fill(a, t, v) {
+        amount.value = a; time.value = t;
+        vInputs.forEach(function (el) { el.value = v[el.name] !== undefined ? v[el.name] : ''; });
         sync();
-    })();
-    </script>
+    }
+
+    document.querySelectorAll('[data-sample]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var s = samples[btn.dataset.sample];
+            fill(s.amount, s.time, s.v);
+        });
+    });
+
+    var toggle = document.getElementById('paste-toggle');
+    var paste = document.getElementById('paste');
+    var status = document.getElementById('paste-status');
+    toggle.addEventListener('click', function () {
+        var open = paste.hidden;
+        paste.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        if (open) document.getElementById('paste-text').focus();
+    });
+    document.getElementById('paste-fill').addEventListener('click', function () {
+        var parts = document.getElementById('paste-text').value.replace(/"/g, '').trim().split(/[\s,;]+/).filter(Boolean);
+        var nums = parts.map(Number);
+        if ((nums.length !== 30 && nums.length !== 31) || nums.some(isNaN)) {
+            status.textContent = 'Expected 30 numbers (Time, V1 to V28, Amount); found ' + nums.length + (nums.some(isNaN) ? ' with text in it.' : '.');
+            status.classList.add('bad');
+            return;
+        }
+        var v = {};
+        for (var i = 1; i <= 28; i++) v['v' + i] = String(nums[i]);
+        fill(String(nums[29]), String(nums[0]), v);
+        others.open = true;
+        status.classList.remove('bad');
+        status.textContent = 'Filled 30 values. Check them, then score.';
+    });
+
+    form.addEventListener('submit', function () {
+        var b = document.querySelector('button[form="score-form"]');
+        b.setAttribute('aria-busy', 'true');
+        b.textContent = 'Scoring…';
+    });
+
+    sync();
+})();
+</script>
 </body>
 </html>

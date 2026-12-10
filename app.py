@@ -20,6 +20,7 @@ Run : python app.py
 from flask import Flask, render_template, request
 import pickle
 import pandas as pd
+import numpy as np
 import os
 import sys
 
@@ -49,30 +50,43 @@ print("✅ All models loaded")
 print("Features expected :", feature_columns)
 print("Threshold         :", threshold)
 
+# the five PCA features the model weighs most, and which direction looks like fraud
+_v = [(c, w) for c, w in zip(feature_columns, model.coef_[0]) if c.startswith("V")]
+STRONG = [{"name": c.lower(), "label": c,
+           "hint": "Lower looks more like fraud" if w < 0 else "Higher looks more like fraud"}
+          for c, w in sorted(_v, key=lambda p: -abs(p[1]))[:5]]
+OTHERS = [c.lower() for c, _ in _v if c.lower() not in {s["name"] for s in STRONG}]
+
+
+@app.context_processor
+def inject_features():
+    return {"strong": STRONG, "others": OTHERS}
+
 
 # ---------------- Validation ----------------
 def validate_input(data):
+    """Return (ok, field, message); field names the input to mark invalid."""
 
-    required = ["amount", "time"]
+    checks = [("amount", "an amount in euros"), ("time", "the time in seconds")]
+    for field, what in checks:
+        raw = data.get(field, "").strip()
+        if raw == "":
+            return False, field, f"Enter {what}, 0 or more."
+        try:
+            if float(raw) < 0:
+                return False, field, f"Enter {what}, 0 or more."
+        except ValueError:
+            return False, field, f"Enter {what} as a number."
 
-    for field in required:
-        if not data.get(field):
-            return False, f"{field} is required"
+    for i in range(1, 29):
+        raw = data.get(f"v{i}", "").strip()
+        if raw:
+            try:
+                float(raw)
+            except ValueError:
+                return False, f"v{i}", f"V{i} must be a number, or left blank for 0."
 
-    try:
-        amount = float(data["amount"])
-        time   = float(data["time"])
-
-        if amount < 0:
-            return False, "Amount cannot be negative"
-
-        if time < 0:
-            return False, "Time cannot be negative"
-
-    except ValueError:
-        return False, "Amount and Time must be numeric"
-
-    return True, None
+    return True, None, None
 
 
 # ---------------- Risk Level ----------------
@@ -90,7 +104,8 @@ def get_risk_level(probability):
 
 
 # ---------------- Home — Form ----------------
-@app.route("/", methods=["GET"])
+# POST comes from "Adjust inputs" on the result page and refills the form
+@app.route("/", methods=["GET", "POST"])
 def index():
     return render_template("index.html")
 
@@ -103,9 +118,9 @@ def predict():
     data = request.form.to_dict()
 
     # validate
-    valid, error = validate_input(data)
+    valid, field, error = validate_input(data)
     if not valid:
-        return render_template("index.html", error=error)
+        return render_template("index.html", error=error, error_field=field), 400
 
     try:
         # get amount and time from form
@@ -115,8 +130,8 @@ def predict():
         # get V1-V28 from form — default to 0 if not provided
         v_features = []
         for i in range(1, 29):
-            val = data.get(f"v{i}", 0)
-            v_features.append(float(val) if val != "" else 0.0)
+            val = data.get(f"v{i}", "").strip()
+            v_features.append(float(val) if val else 0.0)
 
         # scale Amount and Time — same scaler fitted on training data
         scaled_df = pd.DataFrame([[amount, time]], columns=["Amount", "Time"])
@@ -140,37 +155,68 @@ def predict():
         # risk level
         risk_level, risk_icon = get_risk_level(fraud_prob)
 
-        # why: each feature's push on the log-odds (coef * input), largest first
+        # why: logistic regression log-odds = intercept + sum(coef * input)
         contribs = model.coef_[0] * input_df.values[0]
         raw = [time] + v_features + [amount]
+        baseline = float(model.intercept_[0])
+        total = baseline + float(contribs.sum())
         order = sorted((i for i in range(len(contribs)) if abs(contribs[i]) >= 0.005),
                        key=lambda i: -abs(contribs[i]))[:6]
-        top = max([abs(contribs[i]) for i in order] + [1e-9])
-        drivers = [{
-            "name"  : feature_columns[i],
-            "value" : raw[i],
-            "effect": round(float(contribs[i]), 2),
-            "width" : round(abs(float(contribs[i])) / top * 100, 1),
-        } for i in order]
+        rest = float(sum(contribs[i] for i in range(len(contribs)) if i not in order))
+        rest_count = sum(1 for i in range(len(contribs)) if i not in order and abs(contribs[i]) >= 0.005)
+
+        # waterfall on one fixed log-odds axis so bars compare across results
+        lo, hi = -10.0, 10.0
+        pos = lambda v: round((min(max(v, lo), hi) - lo) / (hi - lo) * 100, 2)
+        steps, run = [], baseline
+        rows = [(feature_columns[i], raw[i], float(contribs[i])) for i in order]
+        if abs(rest) >= 0.005:
+            rows.append((f"{rest_count} other features", None, rest))
+        for name, value, effect in rows:
+            start, run = run, run + effect
+            steps.append({
+                "name"  : name,
+                "value" : value,
+                "effect": round(effect, 2),
+                "left"  : pos(min(start, run)),
+                "width" : max(round(pos(max(start, run)) - pos(min(start, run)), 2), 0.4),
+            })
+        if abs(rest) < 0.005:
+            run += rest  # too small to draw, still part of the sum
+        assert abs(run - total) < 1e-6  # the rows must add up to the model's own score
+
+        score = float(fraud_prob) * 100
+        entered = [(f"V{i+1}", v) for i, v in enumerate(v_features) if v != 0]
 
         # result dict
         result = {
             "prediction"  : prediction,
-            "label"       : "FRAUD"      if prediction == 1 else "LEGITIMATE",
-            "probability" : round(float(fraud_prob) * 100, 2),
+            "label"       : "Fraud" if prediction == 1 else "Legitimate",
+            "probability" : round(score, 2),
+            "score_text"  : "<1%" if score < 1 else ">99%" if score > 99 else f"{round(score)}%",
             "threshold"   : round(threshold * 100, 1),
             "risk_level"  : risk_level,
-            "risk_icon"   : risk_icon,
             "amount"      : amount,
             "time"        : time,
-            "drivers"     : drivers,
-            "baseline"    : round(float(model.intercept_[0]), 2),
+            "time_text"   : f"{int(time // 3600)} h {int(time % 3600 // 60)} min",
+            "entered"     : entered,
+            "steps"       : steps,
+            "baseline"    : round(baseline, 2),
+            "baseline_pos": pos(baseline),
+            "total"       : round(total, 2),
+            "total_pos"   : pos(total),
+            "flag_logodds": round(float(np.log(threshold / (1 - threshold))), 2),
+            "flag_pos"    : pos(float(np.log(threshold / (1 - threshold)))),
+            "axis"        : [{"v": v, "pos": pos(v)} for v in range(-10, 11, 5)],
+            "form"        : data,
         }
 
         return render_template("result.html", result=result)
 
-    except Exception as e:
-        return render_template("index.html", error=str(e))
+    except Exception:
+        app.logger.exception("Scoring failed")
+        return render_template("index.html",
+                               error="The model could not score this transaction. Check the values and try again."), 500
 
 
 # ---------------- Run ----------------
