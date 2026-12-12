@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Dependency resolution and source checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Byte-compile the Flask application
+        run: python -m compileall -q app.py
+
+      - name: Validate the analysis notebook
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+          nb_path = pathlib.Path("fraud_detection.ipynb")
+          nb = json.loads(nb_path.read_text(encoding="utf-8"))
+          cells = nb.get("cells")
+          if not isinstance(cells, list) or not cells:
+              sys.exit("notebook has no cells")
+          print(f"{nb_path}: valid, {len(cells)} cells, nbformat {nb.get('nbformat')}")
+          PY
+
+      - name: Confirm the trained model artefacts are present
+        run: |
+          set -e
+          for f in balanced_model.pkl basic_model.pkl features_columns.pkl scaler.pkl threshold.pkl; do
+            test -f "models/$f" || { echo "missing models/$f"; exit 1; }
+            echo "ok: models/$f"
+          done
